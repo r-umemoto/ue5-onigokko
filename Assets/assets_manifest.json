@@ -5,7 +5,7 @@
     {
       "id": "char_oni",
       "category": "Character",
-      "prompt": "stylized Japanese oni demon chaser character, red skin, game ready 3D model, T-pose",
+      "prompt": "stylized red Japanese oni demon with small horns and tiger-stripe loincloth",
       "shape": "cylinder",
       "target_height_cm": 180,
       "target_width_cm": 70,
@@ -16,7 +16,7 @@
     {
       "id": "char_runner",
       "category": "Character",
-      "prompt": "stylized agile runner character in sporty outfit, blue accent, game ready 3D model, T-pose",
+      "prompt": "stylized cheerful young runner wearing a blue tracksuit and white sneakers",
       "shape": "cylinder",
       "target_height_cm": 170,
       "target_width_cm": 65,
