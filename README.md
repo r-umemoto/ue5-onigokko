@@ -1,0 +1,57 @@
+# UE5 Onigokko (`ue5-onigokko`)
+
+**AI 駆動ゲーム開発パイプライン（[ue5-ai-pipeline](https://github.com/r-umemoto/ue5-ai-pipeline)）の実証デモ第1号（Unreal Engine 5.6.1 / C++）**
+
+Unreal Editor 上での手作業（レベル配置・BP 構築・アセット手動インポート）を一切行わず、**C++ ロジック・純 C++ HUD・UE 5.6 ヘッドレス Python によるレベル自動生成・ローカル無料 AI による 3D モデル生成＆自動インポート** だけで構築した鬼ごっこゲームです。
+
+---
+
+## ローカル無料 AI で自動生成・導入した 3D アセット一覧
+
+`Assets/assets_manifest.json` のテキスト定義から、ローカル GPU（`SDXL-Turbo` → `Hunyuan3D-2mini` → `trimesh` 浮遊ゴミ除去＆正規化 → UE 5.6 ヘッドレス自動インポート）で一括生成しました。
+
+| 鬼 (`char_oni` / 180cm) | 逃走者 (`char_runner` / 170cm) | 木箱 (`prop_obstacle_crate` / 150cm) | 石柱 (`prop_pillar` / 300cm) |
+| :---: | :---: | :---: | :---: |
+| ![char_oni](Assets/References/char_oni.png) | ![char_runner](Assets/References/char_runner.png) | ![prop_obstacle_crate](Assets/References/prop_obstacle_crate.png) | ![prop_pillar](Assets/References/prop_pillar.png) |
+
+---
+
+## ゲームループ＆状態遷移
+
+```mermaid
+stateDiagram-v2
+    [*] --> Countdown: ラウンド開始 / Rキー
+    Countdown --> Playing: 3秒経過
+    Playing --> Caught: 鬼が120cm以内に接触
+    Playing --> Escaped: 60秒間逃げ切る
+    Caught --> Countdown: Rキーでリスタート
+    Escaped --> Countdown: Rキーでリスタート
+```
+
+### 主な実装ポイント（すべて C++ / スクリプト生成）
+- **プレイヤー（逃走者）**：WASD / 矢印移動 ＋ `Shift` / `Space` ダッシュ（スタミナ消費・自動回復・枯渇クールダウン）
+- **鬼 AI**：左右レイキャストによる障害物回避ステアリング ＋ **残り 15 秒でスピードアップ（FINAL RUSH）**
+- **自動アリーナ生成**：30m × 30m の床・外周壁 4 面・生成済み障害物（木箱×4・石柱×4）を `AOnigokkoGameMode` で動的構築
+- **純 C++ HUD（`AOnigokkoHUD`）**：カウントダウン・残り時間・勝敗バナー・スタミナゲージ・操作ガイドを Canvas 直接描画（バイナリ Widget BP 不使用）
+- **照明付きレベル自動生成**：`Scripts/create_arena_map.py` により `L_OnigokkoArena.umap`（太陽光・SkyLight・SkyAtmosphere・PlayerStart）をヘッドレス生成
+
+---
+
+## 操作方法
+
+| キー | 操作 |
+| :--- | :--- |
+| `W` `A` `S` `D` / 矢印キー | 移動 |
+| `Shift` / `Space` | ダッシュ（スタミナ消費） |
+| `R` | いつでも即リスタート |
+
+---
+
+## 起動方法
+
+1. 本リポジトリをクローン
+2. [ue5-ai-pipeline](https://github.com/r-umemoto/ue5-ai-pipeline) で C++ ビルドを実行：
+   ```powershell
+   .\ue_pipeline.ps1 build -Project "<path-to>\ue5-onigokko"
+   ```
+3. `Onigokko.uproject` を Unreal Engine 5.6 で開き、**Play（Alt+P）** を押すと即プレイ可能です。
