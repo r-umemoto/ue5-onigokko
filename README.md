@@ -47,6 +47,19 @@ stateDiagram-v2
 
 ---
 
+## 動作環境・依存構成
+
+| 項目 | 要件 / 検証済み構成 |
+| :--- | :--- |
+| **OS** | Windows 11 (64-bit) |
+| **Game Engine** | Unreal Engine 5.6.1 (DirectX 12 / Shader Model 6) |
+| **C++ Toolchain** | Visual Studio 2022 / Build Tools 2022 (MSVC 14.38) |
+| **UE C++ 依存モジュール** | `Core`, `CoreUObject`, `Engine`, `InputCore`（外部プラグイン依存なし） |
+| **UE 有効化プラグイン** | `PythonScriptPlugin`, `EditorScriptingUtilities`（いずれも UE 標準同梱） |
+| **ビルド＆アセット生成** | [ue5-ai-pipeline](https://github.com/r-umemoto/ue5-ai-pipeline)（アセット再生成時のみローカル GPU 環境を使用） |
+
+---
+
 ## 起動方法
 
 1. 本リポジトリをクローン
