@@ -1,0 +1,11 @@
+{
+  "adopted": {
+    "prop_obstacle_crate": {
+      "source_kind": "candidate",
+      "source_ref": "seed_1001",
+      "target_height_cm": 150.0,
+      "size_bytes": 3436,
+      "adopted_at": "2026-12-18T14:07:59.215190+00:00"
+    }
+  }
+}
