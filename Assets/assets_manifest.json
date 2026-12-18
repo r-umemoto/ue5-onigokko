@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "game": "Onigokko",
+  "assets": [
+    {
+      "id": "char_oni",
+      "category": "Character",
+      "prompt": "stylized Japanese oni demon chaser character, red skin, game ready 3D model, T-pose",
+      "shape": "cylinder",
+      "target_height_cm": 180,
+      "target_width_cm": 70,
+      "target_depth_cm": 70,
+      "color_hex": "#E53935",
+      "ue_path": "/Game/Generated/Characters"
+    },
+    {
+      "id": "char_runner",
+      "category": "Character",
+      "prompt": "stylized agile runner character in sporty outfit, blue accent, game ready 3D model, T-pose",
+      "shape": "cylinder",
+      "target_height_cm": 170,
+      "target_width_cm": 65,
+      "target_depth_cm": 65,
+      "color_hex": "#1E88E5",
+      "ue_path": "/Game/Generated/Characters"
+    },
+    {
+      "id": "prop_obstacle_crate",
+      "category": "Prop",
+      "prompt": "stylized wooden cargo crate obstacle, clean geometry, game prop",
+      "shape": "box",
+      "target_height_cm": 150,
+      "target_width_cm": 150,
+      "target_depth_cm": 150,
+      "color_hex": "#8D6E63",
+      "ue_path": "/Game/Generated/Props"
+    },
+    {
+      "id": "prop_pillar",
+      "category": "Prop",
+      "prompt": "stylized stone park pillar obstacle, weathered gray stone, game environment prop",
+      "shape": "cylinder",
+      "target_height_cm": 300,
+      "target_width_cm": 100,
+      "target_depth_cm": 100,
+      "color_hex": "#90A4AE",
+      "ue_path": "/Game/Generated/Props"
+    }
+  ]
+}

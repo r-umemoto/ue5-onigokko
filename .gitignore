@@ -1,0 +1,19 @@
+# UE5 build & local artifacts
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+.vs/
+.idea/
+.vscode/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+
+# Generated raw 3D meshes & local import reports (reproducible from assets_manifest.json)
+Assets/Generated/
+Assets/import_report.json
