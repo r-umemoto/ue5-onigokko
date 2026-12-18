@@ -1,10 +1,11 @@
 #include "OnigokkoCharacter.h"
+#include "OnigokkoGameMode.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -31,8 +32,8 @@ AOnigokkoCharacter::AOnigokkoCharacter()
 
     CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
     CameraBoom->SetupAttachment(RootComponent);
-    CameraBoom->TargetArmLength = 1200.0f;
-    CameraBoom->SetRelativeRotation(FRotator(-55.0f, 0.0f, 0.0f));
+    CameraBoom->TargetArmLength = 1450.0f;
+    CameraBoom->SetRelativeRotation(FRotator(-58.0f, 0.0f, 0.0f));
     CameraBoom->bDoCollisionTest = false;
     CameraBoom->bInheritPitch = false;
     CameraBoom->bInheritYaw = false;
@@ -47,11 +48,21 @@ void AOnigokkoCharacter::BeginPlay()
 {
     Super::BeginPlay();
     ApplyRoleVisuals();
+    ResetRoundState();
+}
+
+void AOnigokkoCharacter::ResetRoundState()
+{
+    CurrentStamina = MaxStamina;
+    bIsDashing = false;
+    bStaminaExhausted = false;
+    GetCharacterMovement()->StopMovementImmediately();
+    GetCharacterMovement()->MaxWalkSpeed = bIsOni ? OniBaseSpeed : RunnerWalkSpeed;
 }
 
 void AOnigokkoCharacter::ApplyRoleVisuals()
 {
-    GetCharacterMovement()->MaxWalkSpeed = bIsOni ? OniMoveSpeed : RunnerMoveSpeed;
+    GetCharacterMovement()->MaxWalkSpeed = bIsOni ? OniBaseSpeed : RunnerWalkSpeed;
 
     const TCHAR* MeshPath = bIsOni
         ? TEXT("/Game/Generated/Characters/char_oni/StaticMeshes/char_oni.char_oni")
@@ -67,18 +78,68 @@ void AOnigokkoCharacter::ApplyRoleVisuals()
     }
 }
 
+FVector AOnigokkoCharacter::ComputeOniSteeringDirection(const FVector& TargetLocation) const
+{
+    FVector Desired = TargetLocation - GetActorLocation();
+    Desired.Z = 0.0f;
+    if (Desired.IsNearlyZero())
+    {
+        return FVector::ZeroVector;
+    }
+    Desired.Normalize();
+
+    // Simple obstacle-avoidance feelers so the Oni steers smoothly around crates & pillars
+    UWorld* World = GetWorld();
+    if (!World)
+    {
+        return Desired;
+    }
+
+    FCollisionQueryParams QueryParams;
+    QueryParams.AddIgnoredActor(this);
+    if (APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(World, 0))
+    {
+        QueryParams.AddIgnoredActor(PlayerPawn);
+    }
+
+    const FVector Start = GetActorLocation() + FVector(0.0f, 0.0f, 40.0f);
+    const float ProbeDist = 170.0f;
+    FHitResult CenterHit;
+    if (!World->LineTraceSingleByChannel(CenterHit, Start, Start + Desired * ProbeDist, ECC_Visibility, QueryParams))
+    {
+        return Desired;
+    }
+
+    // Center blocked: probe left (+45 deg) and right (-45 deg) and steer toward the clearer side
+    const FVector LeftDir = Desired.RotateAngleAxis(-50.0f, FVector::UpVector);
+    const FVector RightDir = Desired.RotateAngleAxis(50.0f, FVector::UpVector);
+
+    FHitResult LeftHit, RightHit;
+    const bool bLeftBlocked = World->LineTraceSingleByChannel(LeftHit, Start, Start + LeftDir * ProbeDist, ECC_Visibility, QueryParams);
+    const bool bRightBlocked = World->LineTraceSingleByChannel(RightHit, Start, Start + RightDir * ProbeDist, ECC_Visibility, QueryParams);
+
+    if (!bLeftBlocked && bRightBlocked)  { return LeftDir; }
+    if (!bRightBlocked && bLeftBlocked)  { return RightDir; }
+    if (bLeftBlocked && bRightBlocked)
+    {
+        return (LeftHit.Distance >= RightHit.Distance) ? LeftDir : RightDir;
+    }
+    return LeftDir;
+}
+
 void AOnigokkoCharacter::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
-    if (bRoundEnded)
+    AOnigokkoGameMode* GM = Cast<AOnigokkoGameMode>(UGameplayStatics::GetGameMode(GetWorld()));
+    if (!GM || GM->GetRoundState() != EOnigokkoRoundState::Playing)
     {
+        bIsDashing = false;
         return;
     }
 
     if (!bIsOni)
     {
-        // Player Runner controls via direct WASD/Arrow keys (works without DefaultInput.ini)
         if (APlayerController* PC = Cast<APlayerController>(GetController()))
         {
             FVector MoveDir = FVector::ZeroVector;
@@ -87,7 +148,35 @@ void AOnigokkoCharacter::Tick(float DeltaTime)
             if (PC->IsInputKeyDown(EKeys::D) || PC->IsInputKeyDown(EKeys::Right)) { MoveDir.Y += 1.0f; }
             if (PC->IsInputKeyDown(EKeys::A) || PC->IsInputKeyDown(EKeys::Left))  { MoveDir.Y -= 1.0f; }
 
-            if (!MoveDir.IsNearlyZero())
+            const bool bWantsDash = PC->IsInputKeyDown(EKeys::LeftShift)
+                || PC->IsInputKeyDown(EKeys::RightShift)
+                || PC->IsInputKeyDown(EKeys::SpaceBar);
+
+            const bool bMoving = !MoveDir.IsNearlyZero();
+
+            if (bWantsDash && bMoving && !bStaminaExhausted && CurrentStamina > 0.0f)
+            {
+                bIsDashing = true;
+                CurrentStamina = FMath::Max(0.0f, CurrentStamina - StaminaDrainPerSec * DeltaTime);
+                if (CurrentStamina <= 0.0f)
+                {
+                    bStaminaExhausted = true;
+                    bIsDashing = false;
+                }
+            }
+            else
+            {
+                bIsDashing = false;
+                CurrentStamina = FMath::Min(MaxStamina, CurrentStamina + StaminaRegenPerSec * DeltaTime);
+                if (bStaminaExhausted && CurrentStamina >= MaxStamina * 0.25f)
+                {
+                    bStaminaExhausted = false;
+                }
+            }
+
+            GetCharacterMovement()->MaxWalkSpeed = bIsDashing ? RunnerDashSpeed : RunnerWalkSpeed;
+
+            if (bMoving)
             {
                 AddMovementInput(MoveDir.GetSafeNormal(), 1.0f);
             }
@@ -95,26 +184,25 @@ void AOnigokkoCharacter::Tick(float DeltaTime)
     }
     else
     {
-        // Simple Oni chaser AI pursuing the Player Runner
+        // Final Rush speed boost in the last 15 seconds
+        GetCharacterMovement()->MaxWalkSpeed = (GM->GetSurvivalTimeRemaining() <= 15.0f) ? OniRushSpeed : OniBaseSpeed;
+
         APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
         if (PlayerPawn && PlayerPawn != this)
         {
-            FVector ToPlayer = PlayerPawn->GetActorLocation() - GetActorLocation();
-            ToPlayer.Z = 0.0f;
-            const float Dist = ToPlayer.Size();
-
-            if (Dist <= TagDistanceCm)
+            FVector Delta = PlayerPawn->GetActorLocation() - GetActorLocation();
+            Delta.Z = 0.0f;
+            if (Delta.Size() <= TagDistanceCm)
             {
-                bRoundEnded = true;
-                UE_LOG(LogTemp, Display, TEXT("[Onigokko] CAUGHT! Oni tagged the Runner!"));
-                if (GEngine)
-                {
-                    GEngine->AddOnScreenDebugMessage(-1, 5.0f, FColor::Red, TEXT("CAUGHT! Oni tagged the Runner!"));
-                }
+                GM->NotifyRunnerCaught();
             }
-            else if (Dist > 1.0f)
+            else
             {
-                AddMovementInput(ToPlayer / Dist, 1.0f);
+                const FVector SteerDir = ComputeOniSteeringDirection(PlayerPawn->GetActorLocation());
+                if (!SteerDir.IsNearlyZero())
+                {
+                    AddMovementInput(SteerDir, 1.0f);
+                }
             }
         }
     }

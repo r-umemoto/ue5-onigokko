@@ -19,22 +19,43 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko")
     bool bIsOni = false;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko")
-    float RunnerMoveSpeed = 620.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|Movement")
+    float RunnerWalkSpeed = 580.0f;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko")
-    float OniMoveSpeed = 540.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|Movement")
+    float RunnerDashSpeed = 920.0f;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko")
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|Movement")
+    float OniBaseSpeed = 540.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|Movement")
+    float OniRushSpeed = 660.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|Rules")
     float TagDistanceCm = 120.0f;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|Stamina")
+    float MaxStamina = 100.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|Stamina")
+    float StaminaDrainPerSec = 42.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|Stamina")
+    float StaminaRegenPerSec = 24.0f;
+
     void ApplyRoleVisuals();
+    void ResetRoundState();
+
+    float GetStaminaRatio() const { return MaxStamina > 0.0f ? (CurrentStamina / MaxStamina) : 0.0f; }
+    bool IsDashing() const { return bIsDashing; }
 
 protected:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaTime) override;
 
 private:
+    FVector ComputeOniSteeringDirection(const FVector& TargetLocation) const;
+
     UPROPERTY(VisibleAnywhere, Category = "Visual")
     TObjectPtr<UStaticMeshComponent> VisualMesh;
 
@@ -44,5 +65,7 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Camera")
     TObjectPtr<UCameraComponent> FollowCamera;
 
-    bool bRoundEnded = false;
+    float CurrentStamina = 100.0f;
+    bool bIsDashing = false;
+    bool bStaminaExhausted = false;
 };
