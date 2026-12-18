@@ -15,6 +15,7 @@
 AOnigokkoCharacter::AOnigokkoCharacter()
 {
     PrimaryActorTick.bCanEverTick = true;
+    AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 
     GetCapsuleComponent()->InitCapsuleSize(38.0f, 90.0f);
 
