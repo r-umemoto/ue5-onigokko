@@ -38,7 +38,7 @@ protected:
 private:
     void BuildArena();
     void SpawnBoxGeometry(const FVector& Location, const FVector& Scale);
-    void SpawnObstacle(UStaticMesh* Mesh, const FVector& Location);
+    void SpawnObstacle(UStaticMesh* Mesh, const FVector& Location, float YawDeg = 0.0f);
 
     UPROPERTY()
     TObjectPtr<UStaticMesh> PreloadedCubeMesh;

@@ -135,15 +135,16 @@ void AOnigokkoGameMode::BuildArena()
     SpawnBoxGeometry(FVector(0.0f, -1550.0f, 150.0f), FVector(30.0f, 1.0f, 3.0f));
 
     // Generated park obstacles (preloaded from ue5-ai-pipeline output)
-    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(450.0f, 300.0f, 0.0f));
-    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(-450.0f, -300.0f, 0.0f));
-    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(450.0f, -450.0f, 0.0f));
-    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(-450.0f, 450.0f, 0.0f));
+    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(450.0f, 300.0f, 0.0f), 15.0f);
+    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(-450.0f, -300.0f, 0.0f), -20.0f);
+    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(450.0f, -450.0f, 0.0f), 30.0f);
+    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(-450.0f, 450.0f, 0.0f), -12.0f);
 
-    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(0.0f, 650.0f, 0.0f));
-    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(0.0f, -650.0f, 0.0f));
-    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(700.0f, 0.0f, 0.0f));
-    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(-700.0f, 0.0f, 0.0f));
+    // Orient stone pillars angled / front-facing toward the camera (-X -> +X) so archways read clearly
+    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(0.0f, 650.0f, 0.0f), 55.0f);
+    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(0.0f, -650.0f, 0.0f), -55.0f);
+    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(700.0f, 0.0f, 0.0f), 90.0f);
+    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(-700.0f, 0.0f, 0.0f), 90.0f);
 }
 
 void AOnigokkoGameMode::SpawnBoxGeometry(const FVector& Location, const FVector& Scale)
@@ -165,7 +166,7 @@ void AOnigokkoGameMode::SpawnBoxGeometry(const FVector& Location, const FVector&
     }
 }
 
-void AOnigokkoGameMode::SpawnObstacle(UStaticMesh* Mesh, const FVector& Location)
+void AOnigokkoGameMode::SpawnObstacle(UStaticMesh* Mesh, const FVector& Location, float YawDeg)
 {
     UWorld* World = GetWorld();
     if (!World || !Mesh)
@@ -175,7 +176,8 @@ void AOnigokkoGameMode::SpawnObstacle(UStaticMesh* Mesh, const FVector& Location
 
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    if (AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Location, FRotator::ZeroRotator, Params))
+    const FRotator Rotation(0.0f, YawDeg, 0.0f);
+    if (AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Location, Rotation, Params))
     {
         Actor->SetMobility(EComponentMobility::Movable);
         Actor->GetStaticMeshComponent()->SetStaticMesh(Mesh);
