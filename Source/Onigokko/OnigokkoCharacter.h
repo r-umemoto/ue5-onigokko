@@ -47,6 +47,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|ProceduralAnim")
     bool bEnableProceduralBounce = true;
 
+    // glTF front (+Z) imports facing UE +Y; -90 deg aligns mesh front with UE Character forward (+X)
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|Visual")
+    float MeshYawOffsetDeg = -90.0f;
+
     void ApplyRoleVisuals();
     void ResetRoundState();
 

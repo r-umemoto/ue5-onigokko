@@ -45,6 +45,7 @@ AOnigokkoCharacter::AOnigokkoCharacter()
     VisualMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisualMesh"));
     VisualMesh->SetupAttachment(GetCapsuleComponent());
     VisualMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f));
+    VisualMesh->SetRelativeRotation(FRotator(0.0f, MeshYawOffsetDeg, 0.0f));
     VisualMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
     CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -79,7 +80,7 @@ void AOnigokkoCharacter::ResetRoundState()
     if (VisualMesh)
     {
         VisualMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f));
-        VisualMesh->SetRelativeRotation(FRotator::ZeroRotator);
+        VisualMesh->SetRelativeRotation(FRotator(0.0f, MeshYawOffsetDeg, 0.0f));
         VisualMesh->SetRelativeScale3D(FVector::OneVector);
     }
     GetCharacterMovement()->StopMovementImmediately();
@@ -154,8 +155,11 @@ void AOnigokkoCharacter::UpdateProceduralMotion(float DeltaTime, bool bIsFinalRu
     CurrentVisualZOffset = FMath::FInterpTo(CurrentVisualZOffset, TargetZOffset, DeltaTime, 14.0f);
     CurrentVisualRot = FMath::RInterpTo(CurrentVisualRot, FRotator(TargetPitch, 0.0f, TargetRoll), DeltaTime, 12.0f);
 
+    // Combine base facing offset (MeshYawOffsetDeg) with procedural lean/waddle in character-forward space
+    const FQuat BaseYawQ = FQuat(FRotator(0.0f, MeshYawOffsetDeg, 0.0f));
+    const FQuat MotionQ = FQuat(CurrentVisualRot);
     VisualMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f + CurrentVisualZOffset));
-    VisualMesh->SetRelativeRotation(CurrentVisualRot);
+    VisualMesh->SetRelativeRotation((MotionQ * BaseYawQ).Rotator());
     VisualMesh->SetRelativeScale3D(FVector(1.0f, 1.0f, ScaleZ));
 }
 
