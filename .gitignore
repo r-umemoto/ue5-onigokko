@@ -16,5 +16,6 @@ Build/
 
 # Generated raw 3D meshes & local import reports (reproducible from assets_manifest.json)
 Assets/Generated/
+Assets/Rigged/
 Assets/Candidates/
 Assets/import_report.json

@@ -4,9 +4,19 @@
 #include "GameFramework/Character.h"
 #include "OnigokkoCharacter.generated.h"
 
+class UAnimSequence;
 class UCameraComponent;
+class USkeletalMesh;
 class USpringArmComponent;
 class UStaticMeshComponent;
+
+UENUM()
+enum class EOnigokkoAnimState : uint8
+{
+    None,
+    Idle,
+    Run
+};
 
 UCLASS()
 class ONIGOKKO_API AOnigokkoCharacter : public ACharacter
@@ -69,10 +79,22 @@ private:
     TObjectPtr<UStaticMeshComponent> VisualMesh;
 
     UPROPERTY()
-    TObjectPtr<UStaticMesh> PreloadedOniMesh;
+    TObjectPtr<USkeletalMesh> PreloadedOniSkelMesh;
 
     UPROPERTY()
-    TObjectPtr<UStaticMesh> PreloadedRunnerMesh;
+    TObjectPtr<USkeletalMesh> PreloadedRunnerSkelMesh;
+
+    UPROPERTY()
+    TObjectPtr<UAnimSequence> PreloadedOniIdleAnim;
+
+    UPROPERTY()
+    TObjectPtr<UAnimSequence> PreloadedOniRunAnim;
+
+    UPROPERTY()
+    TObjectPtr<UAnimSequence> PreloadedRunnerIdleAnim;
+
+    UPROPERTY()
+    TObjectPtr<UAnimSequence> PreloadedRunnerRunAnim;
 
     UPROPERTY(VisibleAnywhere, Category = "Camera")
     TObjectPtr<USpringArmComponent> CameraBoom;
@@ -83,6 +105,8 @@ private:
     float CurrentStamina = 100.0f;
     bool bIsDashing = false;
     bool bStaminaExhausted = false;
+    bool bUsingSkeletalMesh = false;
+    EOnigokkoAnimState ActiveAnimState = EOnigokkoAnimState::None;
     float AnimPhase = 0.0f;
     FRotator CurrentVisualRot = FRotator::ZeroRotator;
     float CurrentVisualZOffset = 0.0f;

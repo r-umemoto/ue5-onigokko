@@ -1,9 +1,12 @@
 #include "OnigokkoCharacter.h"
 #include "OnigokkoGameMode.h"
 
+#include "Animation/AnimSequence.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -18,20 +21,30 @@ AOnigokkoCharacter::AOnigokkoCharacter()
     PrimaryActorTick.bCanEverTick = true;
     AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 
-    // Preload generated character meshes at class load time to eliminate Play-start pop-in
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> OniFinder(
-        TEXT("/Game/Generated/Characters/char_oni/StaticMeshes/char_oni.char_oni"));
-    if (OniFinder.Succeeded())
-    {
-        PreloadedOniMesh = OniFinder.Object;
-    }
+    // Preload rigged SkeletalMeshes + Idle/Run AnimSequences at class load time (zero Play-start pop-in)
+    static ConstructorHelpers::FObjectFinder<USkeletalMesh> OniSkelFinder(
+        TEXT("/Game/Generated/Characters/char_oni/char_oni.char_oni"));
+    if (OniSkelFinder.Succeeded()) { PreloadedOniSkelMesh = OniSkelFinder.Object; }
 
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> RunnerFinder(
-        TEXT("/Game/Generated/Characters/char_runner/StaticMeshes/char_runner.char_runner"));
-    if (RunnerFinder.Succeeded())
-    {
-        PreloadedRunnerMesh = RunnerFinder.Object;
-    }
+    static ConstructorHelpers::FObjectFinder<USkeletalMesh> RunnerSkelFinder(
+        TEXT("/Game/Generated/Characters/char_runner/char_runner.char_runner"));
+    if (RunnerSkelFinder.Succeeded()) { PreloadedRunnerSkelMesh = RunnerSkelFinder.Object; }
+
+    static ConstructorHelpers::FObjectFinder<UAnimSequence> OniIdleFinder(
+        TEXT("/Game/Generated/Characters/char_oni/char_oni_Anim_CharacterRig_Idle.char_oni_Anim_CharacterRig_Idle"));
+    if (OniIdleFinder.Succeeded()) { PreloadedOniIdleAnim = OniIdleFinder.Object; }
+
+    static ConstructorHelpers::FObjectFinder<UAnimSequence> OniRunFinder(
+        TEXT("/Game/Generated/Characters/char_oni/char_oni_Anim_CharacterRig_Run.char_oni_Anim_CharacterRig_Run"));
+    if (OniRunFinder.Succeeded()) { PreloadedOniRunAnim = OniRunFinder.Object; }
+
+    static ConstructorHelpers::FObjectFinder<UAnimSequence> RunnerIdleFinder(
+        TEXT("/Game/Generated/Characters/char_runner/char_runner_Anim_CharacterRig_Idle.char_runner_Anim_CharacterRig_Idle"));
+    if (RunnerIdleFinder.Succeeded()) { PreloadedRunnerIdleAnim = RunnerIdleFinder.Object; }
+
+    static ConstructorHelpers::FObjectFinder<UAnimSequence> RunnerRunFinder(
+        TEXT("/Game/Generated/Characters/char_runner/char_runner_Anim_CharacterRig_Run.char_runner_Anim_CharacterRig_Run"));
+    if (RunnerRunFinder.Succeeded()) { PreloadedRunnerRunAnim = RunnerRunFinder.Object; }
 
     GetCapsuleComponent()->InitCapsuleSize(38.0f, 90.0f);
 
@@ -41,6 +54,14 @@ AOnigokkoCharacter::AOnigokkoCharacter()
 
     GetCharacterMovement()->bOrientRotationToMovement = true;
     GetCharacterMovement()->RotationRate = FRotator(0.0f, 720.0f, 0.0f);
+
+    if (USkeletalMeshComponent* SkelMesh = GetMesh())
+    {
+        SkelMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f));
+        SkelMesh->SetRelativeRotation(FRotator(0.0f, MeshYawOffsetDeg, 0.0f));
+        SkelMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        SkelMesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+    }
 
     VisualMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisualMesh"));
     VisualMesh->SetupAttachment(GetCapsuleComponent());
@@ -83,6 +104,13 @@ void AOnigokkoCharacter::ResetRoundState()
         VisualMesh->SetRelativeRotation(FRotator(0.0f, MeshYawOffsetDeg, 0.0f));
         VisualMesh->SetRelativeScale3D(FVector::OneVector);
     }
+    if (USkeletalMeshComponent* SkelMesh = GetMesh())
+    {
+        SkelMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f));
+        SkelMesh->SetRelativeRotation(FRotator(0.0f, MeshYawOffsetDeg, 0.0f));
+        SkelMesh->SetRelativeScale3D(FVector::OneVector);
+    }
+    ActiveAnimState = EOnigokkoAnimState::None;
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->MaxWalkSpeed = bIsOni ? OniBaseSpeed : RunnerWalkSpeed;
 }
@@ -91,24 +119,65 @@ void AOnigokkoCharacter::ApplyRoleVisuals()
 {
     GetCharacterMovement()->MaxWalkSpeed = bIsOni ? OniBaseSpeed : RunnerWalkSpeed;
 
-    UStaticMesh* TargetMesh = bIsOni ? PreloadedOniMesh.Get() : PreloadedRunnerMesh.Get();
-    if (!TargetMesh)
+    USkeletalMeshComponent* SkelMesh = GetMesh();
+    USkeletalMesh* TargetSkelMesh = bIsOni ? PreloadedOniSkelMesh.Get() : PreloadedRunnerSkelMesh.Get();
+    if (!TargetSkelMesh)
     {
+        const TCHAR* SkelPath = bIsOni
+            ? TEXT("/Game/Generated/Characters/char_oni/char_oni.char_oni")
+            : TEXT("/Game/Generated/Characters/char_runner/char_runner.char_runner");
+        TargetSkelMesh = LoadObject<USkeletalMesh>(nullptr, SkelPath);
+    }
+
+    if (SkelMesh && TargetSkelMesh)
+    {
+        SkelMesh->SetSkeletalMeshAsset(TargetSkelMesh);
+        SkelMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f));
+        SkelMesh->SetRelativeRotation(FRotator(0.0f, MeshYawOffsetDeg, 0.0f));
+        SkelMesh->SetVisibility(true);
+        if (VisualMesh)
+        {
+            VisualMesh->SetVisibility(false);
+        }
+
+        bUsingSkeletalMesh = true;
+        bEnableProceduralBounce = false;
+        ActiveAnimState = EOnigokkoAnimState::None;
+
+        UAnimSequence* IdleAnim = bIsOni ? PreloadedOniIdleAnim.Get() : PreloadedRunnerIdleAnim.Get();
+        if (IdleAnim)
+        {
+            SkelMesh->PlayAnimation(IdleAnim, true);
+            ActiveAnimState = EOnigokkoAnimState::Idle;
+        }
+        return;
+    }
+
+    // Fallback: unrigged StaticMesh + procedural bounce
+    bUsingSkeletalMesh = false;
+    if (SkelMesh)
+    {
+        SkelMesh->SetVisibility(false);
+    }
+    if (VisualMesh)
+    {
+        VisualMesh->SetVisibility(true);
         const TCHAR* MeshPath = bIsOni
             ? TEXT("/Game/Generated/Characters/char_oni/StaticMeshes/char_oni.char_oni")
             : TEXT("/Game/Generated/Characters/char_runner/StaticMeshes/char_runner.char_runner");
-        TargetMesh = LoadObject<UStaticMesh>(nullptr, MeshPath);
-    }
-
-    if (TargetMesh)
-    {
-        VisualMesh->SetStaticMesh(TargetMesh);
+        if (UStaticMesh* TargetMesh = LoadObject<UStaticMesh>(nullptr, MeshPath))
+        {
+            VisualMesh->SetStaticMesh(TargetMesh);
+        }
     }
 }
 
 void AOnigokkoCharacter::UpdateProceduralMotion(float DeltaTime, bool bIsFinalRush)
 {
-    if (!VisualMesh)
+    USceneComponent* ActiveVisual = bUsingSkeletalMesh
+        ? static_cast<USceneComponent*>(GetMesh())
+        : static_cast<USceneComponent*>(VisualMesh.Get());
+    if (!ActiveVisual)
     {
         return;
     }
@@ -117,11 +186,36 @@ void AOnigokkoCharacter::UpdateProceduralMotion(float DeltaTime, bool bIsFinalRu
     const float HorizSpeed = FVector(Vel.X, Vel.Y, 0.0f).Size();
     const float SpeedNorm = FMath::Clamp(HorizSpeed / FMath::Max(1.0f, RunnerWalkSpeed), 0.0f, 1.6f);
 
+    if (bUsingSkeletalMesh)
+    {
+        if (USkeletalMeshComponent* SkelMesh = GetMesh())
+        {
+            const bool bRunning = (HorizSpeed > 35.0f);
+            const EOnigokkoAnimState DesiredState = bRunning ? EOnigokkoAnimState::Run : EOnigokkoAnimState::Idle;
+            if (DesiredState != ActiveAnimState)
+            {
+                UAnimSequence* TargetAnim = bRunning
+                    ? (bIsOni ? PreloadedOniRunAnim.Get() : PreloadedRunnerRunAnim.Get())
+                    : (bIsOni ? PreloadedOniIdleAnim.Get() : PreloadedRunnerIdleAnim.Get());
+                if (TargetAnim)
+                {
+                    SkelMesh->PlayAnimation(TargetAnim, true);
+                    ActiveAnimState = DesiredState;
+                }
+            }
+
+            const float PlayRate = bRunning
+                ? FMath::Clamp(HorizSpeed / FMath::Max(1.0f, RunnerWalkSpeed), 0.75f, 1.65f)
+                : 1.0f;
+            SkelMesh->SetPlayRate(PlayRate);
+        }
+    }
+
     // Advance stride phase faster when running/dashing, gentle when idle
     const float Freq = (SpeedNorm > 0.08f) ? (8.5f + SpeedNorm * 5.5f) : 2.4f;
     AnimPhase += DeltaTime * Freq;
 
-    // 1. Optional vertical bounce + waddle roll (disable once rigged SkeletalMesh replaces StaticMesh)
+    // 1. Optional vertical bounce + waddle roll (auto-disabled when rigged SkeletalMesh is active)
     float TargetZOffset = 0.0f;
     float TargetRoll = 0.0f;
     float ScaleZ = 1.0f;
@@ -141,7 +235,7 @@ void AOnigokkoCharacter::UpdateProceduralMotion(float DeltaTime, bool bIsFinalRu
         }
     }
 
-    // 2. Forward lean on movement / dash / Oni Final Rush (remains valuable even after rigging!)
+    // 2. Forward lean on movement / dash / Oni Final Rush (works for both SkeletalMesh & StaticMesh!)
     float TargetPitch = 0.0f;
     if (SpeedNorm > 0.08f)
     {
@@ -155,12 +249,12 @@ void AOnigokkoCharacter::UpdateProceduralMotion(float DeltaTime, bool bIsFinalRu
     CurrentVisualZOffset = FMath::FInterpTo(CurrentVisualZOffset, TargetZOffset, DeltaTime, 14.0f);
     CurrentVisualRot = FMath::RInterpTo(CurrentVisualRot, FRotator(TargetPitch, 0.0f, TargetRoll), DeltaTime, 12.0f);
 
-    // Combine base facing offset (MeshYawOffsetDeg) with procedural lean/waddle in character-forward space
+    // Combine base facing offset (MeshYawOffsetDeg) with lean/waddle in character-forward space
     const FQuat BaseYawQ = FQuat(FRotator(0.0f, MeshYawOffsetDeg, 0.0f));
     const FQuat MotionQ = FQuat(CurrentVisualRot);
-    VisualMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f + CurrentVisualZOffset));
-    VisualMesh->SetRelativeRotation((MotionQ * BaseYawQ).Rotator());
-    VisualMesh->SetRelativeScale3D(FVector(1.0f, 1.0f, ScaleZ));
+    ActiveVisual->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f + CurrentVisualZOffset));
+    ActiveVisual->SetRelativeRotation((MotionQ * BaseYawQ).Rotator());
+    ActiveVisual->SetRelativeScale3D(FVector(1.0f, 1.0f, ScaleZ));
 }
 
 FVector AOnigokkoCharacter::ComputeOniSteeringDirection(const FVector& TargetLocation) const
