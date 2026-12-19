@@ -11,11 +11,27 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "UObject/ConstructorHelpers.h"
 
 AOnigokkoCharacter::AOnigokkoCharacter()
 {
     PrimaryActorTick.bCanEverTick = true;
     AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+
+    // Preload generated character meshes at class load time to eliminate Play-start pop-in
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> OniFinder(
+        TEXT("/Game/Generated/Characters/char_oni/StaticMeshes/char_oni.char_oni"));
+    if (OniFinder.Succeeded())
+    {
+        PreloadedOniMesh = OniFinder.Object;
+    }
+
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> RunnerFinder(
+        TEXT("/Game/Generated/Characters/char_runner/StaticMeshes/char_runner.char_runner"));
+    if (RunnerFinder.Succeeded())
+    {
+        PreloadedRunnerMesh = RunnerFinder.Object;
+    }
 
     GetCapsuleComponent()->InitCapsuleSize(38.0f, 90.0f);
 
@@ -57,6 +73,15 @@ void AOnigokkoCharacter::ResetRoundState()
     CurrentStamina = MaxStamina;
     bIsDashing = false;
     bStaminaExhausted = false;
+    AnimPhase = 0.0f;
+    CurrentVisualRot = FRotator::ZeroRotator;
+    CurrentVisualZOffset = 0.0f;
+    if (VisualMesh)
+    {
+        VisualMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f));
+        VisualMesh->SetRelativeRotation(FRotator::ZeroRotator);
+        VisualMesh->SetRelativeScale3D(FVector::OneVector);
+    }
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->MaxWalkSpeed = bIsOni ? OniBaseSpeed : RunnerWalkSpeed;
 }
@@ -65,18 +90,73 @@ void AOnigokkoCharacter::ApplyRoleVisuals()
 {
     GetCharacterMovement()->MaxWalkSpeed = bIsOni ? OniBaseSpeed : RunnerWalkSpeed;
 
-    const TCHAR* MeshPath = bIsOni
-        ? TEXT("/Game/Generated/Characters/char_oni/StaticMeshes/char_oni.char_oni")
-        : TEXT("/Game/Generated/Characters/char_runner/StaticMeshes/char_runner.char_runner");
+    UStaticMesh* TargetMesh = bIsOni ? PreloadedOniMesh.Get() : PreloadedRunnerMesh.Get();
+    if (!TargetMesh)
+    {
+        const TCHAR* MeshPath = bIsOni
+            ? TEXT("/Game/Generated/Characters/char_oni/StaticMeshes/char_oni.char_oni")
+            : TEXT("/Game/Generated/Characters/char_runner/StaticMeshes/char_runner.char_runner");
+        TargetMesh = LoadObject<UStaticMesh>(nullptr, MeshPath);
+    }
 
-    if (UStaticMesh* LoadedMesh = LoadObject<UStaticMesh>(nullptr, MeshPath))
+    if (TargetMesh)
     {
-        VisualMesh->SetStaticMesh(LoadedMesh);
+        VisualMesh->SetStaticMesh(TargetMesh);
     }
-    else
+}
+
+void AOnigokkoCharacter::UpdateProceduralMotion(float DeltaTime, bool bIsFinalRush)
+{
+    if (!VisualMesh)
     {
-        UE_LOG(LogTemp, Warning, TEXT("[Onigokko] Generated mesh not found yet: %s"), MeshPath);
+        return;
     }
+
+    const FVector Vel = GetVelocity();
+    const float HorizSpeed = FVector(Vel.X, Vel.Y, 0.0f).Size();
+    const float SpeedNorm = FMath::Clamp(HorizSpeed / FMath::Max(1.0f, RunnerWalkSpeed), 0.0f, 1.6f);
+
+    // Advance stride phase faster when running/dashing, gentle when idle
+    const float Freq = (SpeedNorm > 0.08f) ? (8.5f + SpeedNorm * 5.5f) : 2.4f;
+    AnimPhase += DeltaTime * Freq;
+
+    // 1. Optional vertical bounce + waddle roll (disable once rigged SkeletalMesh replaces StaticMesh)
+    float TargetZOffset = 0.0f;
+    float TargetRoll = 0.0f;
+    float ScaleZ = 1.0f;
+    if (bEnableProceduralBounce)
+    {
+        if (SpeedNorm > 0.08f)
+        {
+            const float Hop = FMath::Abs(FMath::Sin(AnimPhase));
+            TargetZOffset = Hop * (10.0f + SpeedNorm * 8.0f);
+            TargetRoll = FMath::Sin(AnimPhase) * (4.5f + SpeedNorm * 3.5f);
+            ScaleZ = 1.0f + (Hop - 0.5f) * 0.06f * FMath::Min(SpeedNorm, 1.2f);
+        }
+        else
+        {
+            // Subtle idle breathing
+            ScaleZ = 1.0f + FMath::Sin(AnimPhase) * 0.018f;
+        }
+    }
+
+    // 2. Forward lean on movement / dash / Oni Final Rush (remains valuable even after rigging!)
+    float TargetPitch = 0.0f;
+    if (SpeedNorm > 0.08f)
+    {
+        TargetPitch = -5.5f * FMath::Min(SpeedNorm, 1.0f);
+        if (bIsDashing || (bIsOni && bIsFinalRush))
+        {
+            TargetPitch -= 9.5f;
+        }
+    }
+
+    CurrentVisualZOffset = FMath::FInterpTo(CurrentVisualZOffset, TargetZOffset, DeltaTime, 14.0f);
+    CurrentVisualRot = FMath::RInterpTo(CurrentVisualRot, FRotator(TargetPitch, 0.0f, TargetRoll), DeltaTime, 12.0f);
+
+    VisualMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f + CurrentVisualZOffset));
+    VisualMesh->SetRelativeRotation(CurrentVisualRot);
+    VisualMesh->SetRelativeScale3D(FVector(1.0f, 1.0f, ScaleZ));
 }
 
 FVector AOnigokkoCharacter::ComputeOniSteeringDirection(const FVector& TargetLocation) const
@@ -136,8 +216,11 @@ void AOnigokkoCharacter::Tick(float DeltaTime)
     if (!GM || GM->GetRoundState() != EOnigokkoRoundState::Playing)
     {
         bIsDashing = false;
+        UpdateProceduralMotion(DeltaTime, false);
         return;
     }
+
+    const bool bIsFinalRush = (GM->GetSurvivalTimeRemaining() <= 15.0f);
 
     if (!bIsOni)
     {
@@ -207,4 +290,6 @@ void AOnigokkoCharacter::Tick(float DeltaTime)
             }
         }
     }
+
+    UpdateProceduralMotion(DeltaTime, bIsFinalRush);
 }

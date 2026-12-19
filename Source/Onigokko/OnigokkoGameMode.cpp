@@ -9,12 +9,25 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "UObject/ConstructorHelpers.h"
 
 AOnigokkoGameMode::AOnigokkoGameMode()
 {
     PrimaryActorTick.bCanEverTick = true;
     DefaultPawnClass = AOnigokkoCharacter::StaticClass();
     HUDClass = AOnigokkoHUD::StaticClass();
+
+    // Preload arena & obstacle meshes at class load time to avoid Play-start pop-in
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (CubeFinder.Succeeded()) { PreloadedCubeMesh = CubeFinder.Object; }
+
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> CrateFinder(
+        TEXT("/Game/Generated/Props/prop_obstacle_crate/StaticMeshes/prop_obstacle_crate.prop_obstacle_crate"));
+    if (CrateFinder.Succeeded()) { PreloadedCrateMesh = CrateFinder.Object; }
+
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> PillarFinder(
+        TEXT("/Game/Generated/Props/prop_pillar/StaticMeshes/prop_pillar.prop_pillar"));
+    if (PillarFinder.Succeeded()) { PreloadedPillarMesh = PillarFinder.Object; }
 }
 
 void AOnigokkoGameMode::BeginPlay()
@@ -121,31 +134,22 @@ void AOnigokkoGameMode::BuildArena()
     SpawnBoxGeometry(FVector(0.0f, 1550.0f, 150.0f), FVector(30.0f, 1.0f, 3.0f));
     SpawnBoxGeometry(FVector(0.0f, -1550.0f, 150.0f), FVector(30.0f, 1.0f, 3.0f));
 
-    // Generated park obstacles (loaded from ue5-ai-pipeline output)
-    const TCHAR* CratePath = TEXT("/Game/Generated/Props/prop_obstacle_crate/StaticMeshes/prop_obstacle_crate.prop_obstacle_crate");
-    const TCHAR* PillarPath = TEXT("/Game/Generated/Props/prop_pillar/StaticMeshes/prop_pillar.prop_pillar");
+    // Generated park obstacles (preloaded from ue5-ai-pipeline output)
+    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(450.0f, 300.0f, 0.0f));
+    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(-450.0f, -300.0f, 0.0f));
+    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(450.0f, -450.0f, 0.0f));
+    SpawnObstacle(PreloadedCrateMesh.Get(), FVector(-450.0f, 450.0f, 0.0f));
 
-    SpawnObstacle(CratePath, FVector(450.0f, 300.0f, 0.0f));
-    SpawnObstacle(CratePath, FVector(-450.0f, -300.0f, 0.0f));
-    SpawnObstacle(CratePath, FVector(450.0f, -450.0f, 0.0f));
-    SpawnObstacle(CratePath, FVector(-450.0f, 450.0f, 0.0f));
-
-    SpawnObstacle(PillarPath, FVector(0.0f, 650.0f, 0.0f));
-    SpawnObstacle(PillarPath, FVector(0.0f, -650.0f, 0.0f));
-    SpawnObstacle(PillarPath, FVector(700.0f, 0.0f, 0.0f));
-    SpawnObstacle(PillarPath, FVector(-700.0f, 0.0f, 0.0f));
+    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(0.0f, 650.0f, 0.0f));
+    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(0.0f, -650.0f, 0.0f));
+    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(700.0f, 0.0f, 0.0f));
+    SpawnObstacle(PreloadedPillarMesh.Get(), FVector(-700.0f, 0.0f, 0.0f));
 }
 
 void AOnigokkoGameMode::SpawnBoxGeometry(const FVector& Location, const FVector& Scale)
 {
     UWorld* World = GetWorld();
-    if (!World)
-    {
-        return;
-    }
-
-    UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-    if (!CubeMesh)
+    if (!World || !PreloadedCubeMesh)
     {
         return;
     }
@@ -155,24 +159,17 @@ void AOnigokkoGameMode::SpawnBoxGeometry(const FVector& Location, const FVector&
     if (AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Location, FRotator::ZeroRotator, Params))
     {
         Actor->SetMobility(EComponentMobility::Movable);
-        Actor->GetStaticMeshComponent()->SetStaticMesh(CubeMesh);
+        Actor->GetStaticMeshComponent()->SetStaticMesh(PreloadedCubeMesh);
         Actor->SetActorScale3D(Scale);
         Actor->SetMobility(EComponentMobility::Static);
     }
 }
 
-void AOnigokkoGameMode::SpawnObstacle(const TCHAR* MeshPath, const FVector& Location)
+void AOnigokkoGameMode::SpawnObstacle(UStaticMesh* Mesh, const FVector& Location)
 {
     UWorld* World = GetWorld();
-    if (!World)
+    if (!World || !Mesh)
     {
-        return;
-    }
-
-    UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, MeshPath);
-    if (!Mesh)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[Onigokko] Obstacle mesh not found: %s"), MeshPath);
         return;
     }
 

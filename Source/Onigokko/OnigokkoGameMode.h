@@ -38,7 +38,16 @@ protected:
 private:
     void BuildArena();
     void SpawnBoxGeometry(const FVector& Location, const FVector& Scale);
-    void SpawnObstacle(const TCHAR* MeshPath, const FVector& Location);
+    void SpawnObstacle(UStaticMesh* Mesh, const FVector& Location);
+
+    UPROPERTY()
+    TObjectPtr<UStaticMesh> PreloadedCubeMesh;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMesh> PreloadedCrateMesh;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMesh> PreloadedPillarMesh;
 
     UPROPERTY(EditAnywhere, Category = "Onigokko|Rules")
     float RoundDurationSeconds = 60.0f;

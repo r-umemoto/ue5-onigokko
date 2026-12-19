@@ -43,6 +43,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|Stamina")
     float StaminaRegenPerSec = 24.0f;
 
+    // Toggle off when switching VisualMesh to a rigged SkeletalMesh with Run/Idle animations
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Onigokko|ProceduralAnim")
+    bool bEnableProceduralBounce = true;
+
     void ApplyRoleVisuals();
     void ResetRoundState();
 
@@ -55,9 +59,16 @@ protected:
 
 private:
     FVector ComputeOniSteeringDirection(const FVector& TargetLocation) const;
+    void UpdateProceduralMotion(float DeltaTime, bool bIsFinalRush);
 
     UPROPERTY(VisibleAnywhere, Category = "Visual")
     TObjectPtr<UStaticMeshComponent> VisualMesh;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMesh> PreloadedOniMesh;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMesh> PreloadedRunnerMesh;
 
     UPROPERTY(VisibleAnywhere, Category = "Camera")
     TObjectPtr<USpringArmComponent> CameraBoom;
@@ -68,4 +79,7 @@ private:
     float CurrentStamina = 100.0f;
     bool bIsDashing = false;
     bool bStaminaExhausted = false;
+    float AnimPhase = 0.0f;
+    FRotator CurrentVisualRot = FRotator::ZeroRotator;
+    float CurrentVisualZOffset = 0.0f;
 };
