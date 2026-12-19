@@ -46,7 +46,7 @@
       "target_depth_cm": 100,
       "color_hex": "#90A4AE",
       "ue_path": "/Game/Generated/Props",
-      "collision": "Convex"
+      "collision": "Complex"
     }
   ]
 }
