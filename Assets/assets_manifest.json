@@ -16,7 +16,8 @@
     {
       "id": "char_runner",
       "category": "Character",
-      "prompt": "stylized cheerful young runner wearing a blue tracksuit and white sneakers",
+      "prompt": "cheerful young boy wearing a blue hoodie, blue sweatpants, and white sneakers",
+      "seed": 4201,
       "shape": "cylinder",
       "target_height_cm": 170,
       "target_width_cm": 65,
